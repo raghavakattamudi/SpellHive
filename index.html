@@ -777,11 +777,17 @@ function micFinish(){
 function micStop(abort){ clearTimeout(silenceT); crowdHush(false); if(rec){ const r = rec; rec = null; try{ abort ? r.abort() : r.stop(); }catch(e){} } }
 function micEvaluate(){
   crowdHush(false);
-  if(!sess || sess.stage !== 'ask') return;
+  if(!sess || !['ask','coversay'].includes(sess.stage)) return;
   sess.micState = '';
   const w = sess.q[sess.i].w, v = judgeSpoken(micCands(), w);
   sess.heard = v.letters;
   if(sess.judge){ render(); return; }
+  if(sess.stage === 'coversay'){
+    if(v.res === 'ok') next();
+    else if(v.res === 'bad'){ sess.last = v.letters; sess.lastSpoken = true; sess.tries[w] = (sess.tries[w]||0) + 1; sess.coverFail = true; sess.stage = 'study'; render(); }
+    else { sess.micNote = v.why === 'word' ? 'I heard the word but not the letters. Spell it letter by letter.' : 'I couldn’t tell every letter. Say it again a little slower.'; render(); }
+    return;
+  }
   if(v.res === 'ok') scoreWord(true, v.letters, !sess.timedOut, true);
   else if(v.res === 'bad') scoreWord(false, v.letters, false, true);
   else {
@@ -960,7 +966,7 @@ function scoreWord(ok, a, clean, spoken){
     if(a && !r.miss.includes(a)){ r.miss.unshift(a); r.miss = r.miss.slice(0,5); }
     sess.run = 0; sess.last = a; sess.tries[w] = (sess.tries[w]||0) + 1;
     if(!sess.missed.includes(w)) sess.missed.push(w);
-    if(sess.mode==='bee') sess.out = true;
+    if(sess.mode==='bee'){ sess.out = true; if(!sess.outAt) sess.outAt = sess.i + 1; }
     else if(sess.mode!=='boss') sess.q.splice(Math.min(sess.q.length, sess.i+3), 0, {w, retry:true});
     sess.stage = 'study';
     sayTok++; quiet(); snd('bad');
@@ -1013,7 +1019,8 @@ function checkCover(){
   else { sess.last = norm(sess.attempt); sess.tries[w] = (sess.tries[w]||0) + 1; sess.attempt=''; sess.coverFail = true; sess.stage='study'; render(); }
 }
 function next(){
-  sess.attempt=''; sess.panel=null; sess.coverFail=false; micStop(true);
+  sess.attempt=''; sess.panel=null; sess.coverFail=false; sess.micNote=''; micStop(true);
+  if(sess.mode === 'bee' && sess.out){ sess.stage = 'cont'; render(); return; }
   if(sess.out || ++sess.i >= sess.q.length){ finish(); return; }
   sess.stage='ask'; freshWord(); render(); sayWord(sess.q[sess.i].w);
 }
@@ -1089,7 +1096,7 @@ function finish(){
   if(p.streak>=3) award('day3');
   if(p.streak>=7) award('day7');
   if(Object.values(p.words).filter(r => r.box>=4).length >= 10) award('honey10');
-  if(m==='bee' && !sess.out) award('crown');
+  if(m==='bee' && !sess.out && !sess.missed.length) award('crown');
   if(Object.values(p.words).filter(stageReady).length >= 5) award('stage5');
   p.best = p.best || {};
   if(['clock','survival','unscramble'].includes(m)){ sess.prevBest = p.best[m] || 0; if(sess.right > sess.prevBest){ p.best[m] = sess.right; sess.newBest = sess.prevBest > 0; } }
@@ -1827,7 +1834,7 @@ function vPlay(){
   const topbar = sess.stage==='done' ? '' : `<div class="bar"><button class="link" data-act="quit">✕ Quit</button>${judgeBtn}${status}</div>
     ${showProg ? `<div class="prog"><i style="width:${Math.round(sess.i/sess.q.length*100)}%"></i></div>` : ''}
     ${m==='battle' && V.room && V.room.doc ? `<div id="board">${boardHTML(V.room.doc, true)}</div>` : ''}`;
-  const canSkip = (sess.tries[w]||0) >= 3;
+  const canSkip = (sess.tries[w]||0) >= 3, spokenWord = sess.stage === 'study' && (sess.mode === 'bee' ? sess.reh === 'say' && !it.typeInstead : ['practice','trouble'].includes(m) && (sess.judge || (wlvl(prof().words[w]) >= 1 && micOn() && !sess.noMic)));
   let body = '';
   if(V.gateThen){
     body = gateCard();
@@ -1881,10 +1888,35 @@ function vPlay(){
       <div class="row">
         <button class="chip" data-act="say">Hear it</button>
         <button class="chip" data-act="slow">Hear it slowly</button>
-        <button class="chip" data-act="letters">Spell it out loud</button>
+        <button class="chip" data-act="letters">🔊 Hear the letters</button>
       </div>
-      <button class="btn" data-act="cover" data-focus>Cover it and spell it</button>
+      ${spokenWord ? `<button class="btn" data-act="coversay" data-focus>🎤 Cover it and spell it out loud</button>
+      <button class="btn alt small" data-act="cover">⌨️ Cover it and type it</button>` : '<button class="btn" data-act="cover" data-focus>Cover it and spell it</button>'}
+      ${m === 'bee' ? '<button class="link" data-act="contend">Skip practice and decide about the bee</button>' : ''}
       ${canSkip ? '<button class="btn small alt" data-act="skip">Skip for now</button><p class="muted">This word will come back next time.</p>' : ''}
+    </section>`;
+  } else if(sess.stage==='coversay'){
+    const listen = micOn() && !sess.noMic, st = sess.micState;
+    body = sess.judge ? `<section class="card center">
+      <div class="bar"><span class="lvl lvl-say">👤 Grown-up judge</span><span></span></div>
+      <p>Ask the speller to spell it again from memory.</p>
+      <p class="spell judge-word">${esc(w.toUpperCase())}</p>
+      ${listen ? `<p class="muted">Microphone heard</p><p class="spell heard" id="heard">${heardHTML(sess.heard, w)}</p>
+        <button class="chip" data-act="${st === 'listening' ? 'micdone' : 'mic'}">${st === 'listening' ? '⏹ Stop listening' : '🎤 Listen too'}</button>` : ''}
+      <div class="judgebtns"><button class="btn good-btn" data-act="coverjudge" data-ok="1">✓ Right</button><button class="btn bad-btn" data-act="coverjudge" data-ok="0">✗ Wrong</button></div>
+    </section>` : `<section class="card center">
+      <h2>Now spell it out loud from memory</h2>
+      <button class="chip" data-act="say">🔊 Hear it</button>
+      <button class="mic ${st}" data-act="${st === 'listening' ? 'micdone' : 'mic'}" aria-label="${st === 'listening' ? 'Done spelling' : 'Start spelling out loud'}" ${st === 'checking' ? 'disabled' : ''}>🎤</button>
+      <p class="micstate" aria-live="polite">${st === 'listening' ? 'Listening… tap the mic when you’re done' : st === 'checking' ? 'Checking…' : 'Tap the mic, then spell'}</p>
+      ${sess.micNote ? `<p class="note">${esc(sess.micNote)}</p>` : ''}
+      <div class="row"><button class="btn alt" data-act="peek">Peek again</button><button class="btn alt" data-act="cover">⌨️ Type it instead</button>${canSkip ? '<button class="btn alt" data-act="skip">Skip for now</button>' : ''}</div>
+    </section>`;
+  } else if(sess.stage==='cont'){
+    body = `<section class="card center">
+      ${mascot(`In a real bee, that miss would end your turn at word ${sess.outAt}. Want to keep practising the rest of the words?`)}
+      <div class="row"><button class="btn" data-act="contgo" data-focus>▶ Keep going</button><button class="btn alt" data-act="contend">End the bee</button></div>
+      <p class="muted small">Missed words go to your trouble words either way.</p>
     </section>`;
   } else if(sess.stage==='cover'){
     body = `<section class="card center">
@@ -1899,7 +1931,12 @@ function vPlay(){
 function doneCard(){
   const p = prof(), m = sess.mode;
   let head, say;
-  if(m==='bee'){ head = sess.out ? `You spelled ${sess.right} before a miss` : 'Champion! No misses 👑'; say = sess.out ? 'Great try! The missed word goes to your trouble words.' : 'You are ready for the real bee!'; }
+  if(m==='bee'){
+    const n = sess.q.length, missed = sess.missed.length;
+    if(!missed){ head = 'Champion! No misses 👑'; say = 'You are ready for the real bee!'; }
+    else if(sess.out){ head = `You spelled ${sess.right} before a miss`; say = 'Great try! The missed word goes to your trouble words.'; }
+    else { head = `🏆 ${sess.right} of ${sess.i + 1 >= n ? n : sess.i + 1} right`; say = `In a real bee you’d have been out at word ${sess.outAt}. Your ${plural(missed, 'missed word')} ${missed === 1 ? 'goes' : 'go'} to trouble words.`; }
+  }
   else if(m==='clock'){ head = `⏱️ ${plural(sess.right, 'word')} in 60 seconds!`; say = sess.newBest ? 'New best score! 🎉' : sess.prevBest ? `Your best is ${p.best.clock}. Can you beat it?` : 'Play again to beat your score!'; }
   else if(m==='survival'){ head = `❤️ You spelled ${plural(sess.right, 'word')}!`; say = sess.newBest ? 'New best score! 🎉' : sess.prevBest ? `Your best is ${p.best.survival}.` : 'Can you go further next time?'; }
   else if(m==='unscramble'){ head = `🔤 ${sess.right} of ${sess.q.length} unscrambled`; say = sess.newBest ? 'New best score! 🎉' : 'Now try spelling them without the letters!'; }
@@ -2188,6 +2225,14 @@ const ACT = {
     if(text && k==='ex'){ sayTok++; quiet(); tts(text, 0.85); }
   },
   check(){ submit(); },
+  coversay(){ sess.stage = 'coversay'; sess.attempt = ''; sess.heard = ''; sess.micNote = ''; quiet(); render(); },
+  coverjudge(t){
+    const w = sess.q[sess.i].w; micStop(true);
+    if(t.dataset.ok === '1') next();
+    else { sess.last = ''; sess.tries[w] = (sess.tries[w]||0) + 1; sess.coverFail = true; sess.stage = 'study'; render(); }
+  },
+  contgo(){ sess.out = false; sess.kept = (sess.kept || 0) + 1; next(); },
+  contend(){ micStop(true); finish(); },
   restart(){ sess.attempt = ''; sess.restarts++; render(); refocus(); },
   mic(){ micStart(); },
   micdone(){ micFinish(); },
