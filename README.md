@@ -9,13 +9,18 @@ No accounts and no tracking. Everything runs in the browser, and progress stays 
 - **Hears the word for you**: dictionary audio when available, browser text-to-speech otherwise. Slow replay, definition, example sentence and origin on request.
 - **Teaches on a miss**: letter-by-letter comparison, the word broken into chunks, then cover-and-retype. The word returns later in the same session.
 - **Adaptive review** (Leitner boxes): missed words come first, then words due for review, then new ones. A word is mastered after three first-try correct answers on three different days.
-- **Three practice modes**: Practice, Trouble words, Mock Bee (one try per word, a miss ends the round).
-- **Several lists at once**: tick any number of word lists; words in two lists count once. Choose words per round (5, 10, 20, 30, all or any number; default 10) and Mock Bee length.
+- **Training ladder**: every word climbs three levels inside the one Play button. **Learn** (typing, fixes allowed) → **Bee Rules** (letters lock as you type, you can only start over, a timer runs) → **Say it** (spell out loud). A right answer only moves a word up when it was clean: no fixing, no long pause, no start-over, not out of time. A miss drops a word one level.
+- **Say it**: spell out loud the way a real bee works (say the word, spell it, say it again). The phone listens and checks the letters; when rhyming letters like B, D, E and P make it unsure, it says so and asks again instead of marking a miss. A word spelled out loud correctly on two different days is **stage-ready**.
+- **Grown-up judge**: a grown-up holds the phone, sees the spelling (and what the microphone heard), and taps Right or Wrong. Their tap decides.
+- **Bee Rehearsal**: a practice bee with one try per word, out on a miss, words getting harder each round, judged by the microphone, a grown-up or Bee Rules typing, with optional crowd sounds.
+- **Practice modes**: Practice, Trouble words and Bee Rehearsal.
+- **Several lists at once**: tick any number of word lists; words in two lists count once. Choose words per round (5, 10, 20, 30, all or any number; default 10) and Bee Rehearsal length.
+- **Games unlock as you practise**: a new player starts with three games and earns more every two rounds. Grown-ups can show every game at once.
 - **Solo games**: Beat the Clock (60 seconds), Survival (3 hearts), Unscramble (letter tiles), Daily Honey (the same 5 words for everyone on the same lists, once a day), Boss Word (your most-missed word; hit it on 3 days to beat it). Games pick hard words first, and a miss in a game makes the word a trouble word again.
 - **Play with friends**: Pass-and-Play Bee on one phone (a miss is out, unless everyone misses), Live Bee Battle (same words at the same time on each phone, with a live scoreboard), and Team League (kids join with a code, pick a team, and their honey for the week adds up for the team).
 - **Gamified**: honey, daily goal ring, streak, levels, badges, a honey shop for hats and new looks (spending never lowers levels or team scores), sounds and celebrations, and a hive that fills as words are mastered.
 - **Learn the meaning**: Meaning Match (pick what a word means), Clue Bee (hear a meaning, spell the word) and Fill the Sentence (pick the word that fits). Meaning progress and ⭐ stars are kept apart from spelling: they never change honey, levels, streaks, goals, mastery or team scores.
-- **Grown-ups lock**: settings, reports and list deletion sit behind a quick multiplication question.
+- **Grown-ups lock**: settings, reports, list deletion and judging sit behind a quick multiplication question.
 - **Grown-ups area**: add word lists, see hardest words and actual misspellings, fix pronunciations ("Say it as"), override chunks, add word meanings (one at a time or many at once as `word | meaning | example sentence`), back up and restore progress.
 - **Multiple players** per device.
 - **Shared lists**: share a list you created and get a list code (or link). Other families enter the code to practice the same words. Shared lists cannot be edited after sharing.
@@ -33,7 +38,21 @@ One-time setup: go to **Settings → Pages** and set **Source** to **GitHub Acti
 
 ## Contributing
 
-Report bugs with the bug report issue template. Pull requests run `node scripts/check.mjs` automatically.
+Report bugs with the bug report issue template.
+
+Pull requests run a syntax check and the browser tests automatically. To run the tests yourself:
+
+```
+npm install --no-save playwright
+npx playwright install chromium
+node tests/run.mjs
+```
+
+The tests use made-up words, a fake Firestore and a fake microphone, so they need no network or accounts.
+
+## Microphone and privacy
+
+The microphone is off until a grown-up turns it on in **Grown-ups → Training**, separately on each phone. Listening uses the browser's speech recognition (Chrome on Android, Safari on iPhone). On most phones the browser sends the sound to Apple or Google to turn speech into text. SpellHive keeps only the letters it heard, never a recording. Without the microphone, Say it works with a grown-up judge.
 
 ## Sync, sharing and privacy
 
