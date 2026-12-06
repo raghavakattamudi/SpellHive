@@ -150,6 +150,59 @@ export async function run(h){
   ok((await prof(D)).badges.includes('crown'), 'judged rehearsal with no misses earns the crown');
   ok((await S(D)).profiles[0].words.eagle.said.length === 1, 'judged rehearsal words count as said out loud');
 
+  // ---------- 7b. a miss in a rehearsal: practise the word, then keep going or end ----------
+  const G = await phone(legacy({ mic: true }));
+  await G.evaluate(() => { prof().sayIntro = true; });
+  const rehearse = async (page, judge) => { await home(page); await page.click('[data-act="go"][data-v="rehearsal"]'); await page.click(`[data-act="rehjudge"][data-j="${judge}"]`); if(judge === 'grownup' && await page.isVisible('#gate-n')) await answerGate(page); await page.click('[data-act="rehstart"]'); await page.click('[data-act="rehgo"]'); };
+  // typing rehearsal
+  await rehearse(G, 'type');
+  await typeWord(G, 'zzz'); await G.keyboard.press('Enter');
+  ok(!(await G.isVisible('[data-act="coversay"]')) && await G.isVisible('[data-act="cover"]'), 'typing rehearsal: practise the missed word by typing');
+  await G.click('[data-act="cover"]'); await typeWord(G, await G.evaluate(() => sess.q[sess.i].w)); await G.keyboard.press('Enter');
+  ok(await G.evaluate(() => sess.stage === 'cont') && (await G.textContent('main')).includes('end your turn at word 1'), 'after practising, asks whether to keep going');
+  await G.click('[data-act="contgo"]');
+  ok(await G.evaluate(() => sess.stage === 'ask' && sess.i === 1 && !sess.out), 'keep going: next word');
+  for(let k = 0; k < 20 && await G.evaluate(() => sess.stage !== 'done'); k++){ await typeWord(G, await G.evaluate(() => sess.q[sess.i].w)); await G.keyboard.press('Enter'); if(await G.evaluate(() => sess.stage === 'right')) await G.click('[data-act="next"]'); }
+  ok((await G.textContent('main')).includes('out at word 1') && !(await prof(G)).badges.includes('crown'), 'summary says where the real bee would have ended; no crown');
+  // end the bee from the choice
+  await rehearse(G, 'type');
+  await typeWord(G, 'zzz'); await G.keyboard.press('Enter');
+  await G.click('[data-act="contend"]');
+  ok(await G.evaluate(() => sess.stage === 'done') && (await G.textContent('main')).includes('before a miss'), 'end the bee straight from the miss screen');
+  // spoken rehearsal: spell the missed word out loud
+  await rehearse(G, 'mic');
+  await G.click('[data-act="mic"]'); await G.evaluate(() => window.__speak(['z z z'])); await G.click('[data-act="micdone"]', { force: true });
+  await G.waitForFunction(() => sess.stage === 'study');
+  ok(await G.isVisible('[data-act="coversay"]') && await G.isVisible('[data-act="cover"]'), 'spoken rehearsal: spell it out loud or type it');
+  await G.click('[data-act="coversay"]');
+  ok(await G.isVisible('text=Now spell it out loud from memory'), 'out-loud practice screen');
+  const gw = await G.evaluate(() => sess.q[sess.i].w.replace('ñ', 'n').split('').join(' '));
+  await G.click('[data-act="mic"]'); await G.evaluate(t => window.__speak([t]), 'd r a g n x'); await G.click('[data-act="micdone"]', { force: true });
+  await G.waitForFunction(() => sess.stage === 'study' && sess.coverFail);
+  ok(await G.isVisible('text=Almost. Look once more.'), 'wrong out-loud practice goes back to the spelling');
+  await G.click('[data-act="coversay"]'); await G.click('[data-act="mic"]'); await G.evaluate(t => window.__speak([t]), gw); await G.click('[data-act="micdone"]', { force: true });
+  await G.waitForFunction(() => sess.stage === 'cont');
+  ok(true, 'right out-loud practice leads to the keep-going choice');
+  await G.click('[data-act="contgo"]');
+  ok(await G.evaluate(() => sess.stage === 'ask' && sess.i === 1), 'spoken rehearsal continues');
+  // judged rehearsal
+  await rehearse(G, 'grownup');
+  await G.click('[data-act="judgeok"][data-ok="0"]');
+  await G.click('[data-act="coversay"]');
+  ok(await G.isVisible('.judge-word') && await G.isVisible('[data-act="coverjudge"]'), 'judge checks the out-loud practice');
+  await G.click('[data-act="coverjudge"][data-ok="1"]');
+  ok(await G.evaluate(() => sess.stage === 'cont'), 'judged practice leads to the keep-going choice');
+  await G.click('[data-act="contend"]');
+  // practice mode: a missed Say it word can be practised out loud, then the round goes on
+  await G.evaluate(() => { const p = prof(); p.words.forest = {box:3, due:'', att:3, ok:3, bad:0, miss:[], lvl:2, ts:1}; });
+  await G.evaluate(() => begin('practice', ['forest', 'garden']));
+  await G.click('[data-act="mic"]'); await G.evaluate(() => window.__speak(['f o r s t'])); await G.click('[data-act="micdone"]', { force: true });
+  await G.waitForFunction(() => sess.stage === 'study');
+  await G.click('[data-act="coversay"]'); await G.click('[data-act="mic"]'); await G.evaluate(() => window.__speak(['f o r e s t'])); await G.click('[data-act="micdone"]', { force: true });
+  await G.waitForFunction(() => sess.stage === 'ask' && sess.i === 1);
+  ok(true, 'practice: out-loud practice of a miss moves to the next word');
+  ok(G.errs.length === 0, 'no page errors on G: ' + G.errs.join(' | '));
+
   // ---------- 8. games unlock as a new player practises ----------
   const E = await phone(null);
   await E.fill('#new-name', 'Newbie'); await E.click('#add-player button[type="submit"]');
